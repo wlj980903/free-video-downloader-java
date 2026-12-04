@@ -1,7 +1,16 @@
 package com.saveany.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saveany.config.SaveAnyProperties;
+import com.saveany.util.ExternalToolResolver;
 import com.saveany.util.ProcessRunner;
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -22,13 +31,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Meeting upload / job status / ffmpeg extract.
  * Transcription backends (in order):
  * 1) WHISPER_CLI — whisper.cpp executable
- * 2) bundled scripts/faster_whisper_transcribe.py via WHISPER_PYTHON or python on PATH
- * True in-JVM faster-whisper is not available on Java 8; see gaps doc.
+ * 2) ASR_HTTP_URL — simple cloud/HTTP ASR (POST multipart wav)
+ * 3) Python sidecar scripts/faster_whisper_transcribe.py (optional fallback)
  */
 @Service
 public class MeetingService {
@@ -38,11 +48,21 @@ public class MeetingService {
             ".mp4", ".mkv", ".mov", ".webm", ".m4v", ".avi", ".mp3", ".m4a", ".wav", ".aac"));
 
     private final SaveAnyProperties properties;
+    private final ExternalToolResolver tools;
+    private final ObjectMapper objectMapper;
+    private final OkHttpClient httpClient;
     private final Map<String, Map<String, Object>> jobs = new ConcurrentHashMap<String, Map<String, Object>>();
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
-    public MeetingService(SaveAnyProperties properties) {
+    public MeetingService(SaveAnyProperties properties, ExternalToolResolver tools, ObjectMapper objectMapper) {
         this.properties = properties;
+        this.tools = tools;
+        this.objectMapper = objectMapper;
+        this.httpClient = new OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(600, TimeUnit.SECONDS)
+                .writeTimeout(120, TimeUnit.SECONDS)
+                .build();
     }
 
     public Map<String, Object> upload(MultipartFile file, long userId) throws Exception {
@@ -142,20 +162,7 @@ public class MeetingService {
             extractWav(src, wav);
 
             set(job, "status", "transcribing", "progress", 10, "message", "正在转写");
-            List<Map<String, Object>> segments;
-            String whisper = properties.getWhisperCli();
-            if (whisper != null && !whisper.trim().isEmpty()) {
-                segments = runWhisperCli(whisper.trim(), wav);
-            } else {
-                File script = resolveFasterWhisperScript();
-                String python = resolvePython();
-                if (script == null || python == null) {
-                    set(job, "status", "error", "message",
-                            "未配置转写后端。请设置 WHISPER_CLI（whisper.cpp），或安装 Python+faster-whisper 并确保 scripts/faster_whisper_transcribe.py 可用（可用 WHISPER_PYTHON 指定解释器）。");
-                    return;
-                }
-                segments = runFasterWhisperPython(python, script, wav);
-            }
+            List<Map<String, Object>> segments = transcribe(wav);
             if (segments.isEmpty()) {
                 set(job, "status", "error", "message", "没有识别到语音，请确认录屏里有人说话");
                 return;
@@ -182,6 +189,61 @@ public class MeetingService {
             if (parent != null) {
                 deleteQuiet(parent);
             }
+        }
+    }
+
+    /**
+     * Prefer whisper.cpp CLI, then HTTP ASR, then optional Python faster-whisper sidecar.
+     */
+    private List<Map<String, Object>> transcribe(File wav) throws Exception {
+        String whisper = properties.getWhisperCli();
+        if (whisper != null && !whisper.trim().isEmpty()) {
+            File cli = new File(whisper.trim());
+            if (!cli.isFile() && !looksOnPath(whisper.trim())) {
+                throw new IllegalStateException("WHISPER_CLI 不可用：" + whisper.trim());
+            }
+            return runWhisperCli(whisper.trim(), wav);
+        }
+        String asrUrl = properties.getAsrHttpUrl();
+        if (asrUrl != null && !asrUrl.trim().isEmpty()) {
+            return runHttpAsr(asrUrl.trim(), wav);
+        }
+        File script = resolveFasterWhisperScript();
+        String python = resolvePython();
+        if (script != null && python != null) {
+            return runFasterWhisperPython(python, script, wav);
+        }
+        throw new IllegalStateException(
+                "未配置转写后端。优先设置 WHISPER_CLI（whisper.cpp），或 ASR_HTTP_URL（HTTP/云 ASR），"
+                        + "或安装 Python+faster-whisper 并保留 scripts/faster_whisper_transcribe.py。");
+    }
+
+    private static boolean looksOnPath(String cmd) {
+        try {
+            ProcessRunner.Result r = ProcessRunner.run(Arrays.asList(cmd, "-h"), 5);
+            return r.exitCode == 0 || r.exitCode == 1;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private List<Map<String, Object>> runHttpAsr(String url, File wav) throws Exception {
+        RequestBody fileBody = RequestBody.create(wav, MediaType.parse("audio/wav"));
+        MultipartBody.Builder mb = new MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", wav.getName(), fileBody)
+                .addFormDataPart("language", "zh");
+        Request.Builder rb = new Request.Builder().url(url).post(mb.build());
+        String token = properties.getAsrHttpToken();
+        if (token != null && !token.isEmpty()) {
+            rb.header("Authorization", "Bearer " + token);
+        }
+        try (Response response = httpClient.newCall(rb.build()).execute()) {
+            if (!response.isSuccessful() || response.body() == null) {
+                throw new IllegalStateException("ASR_HTTP 失败: HTTP " + response.code());
+            }
+            String body = response.body().string();
+            return parseFasterWhisperJsonContent(body);
         }
     }
 
@@ -224,10 +286,10 @@ public class MeetingService {
         if (!outJson.isFile()) {
             throw new IllegalStateException("faster-whisper 未生成 JSON 输出");
         }
-        List<Map<String, Object>> segments = parseFasterWhisperJson(outJson);
+        String content = new String(java.nio.file.Files.readAllBytes(outJson.toPath()), java.nio.charset.StandardCharsets.UTF_8);
         //noinspection ResultOfMethodCallIgnored
         outJson.delete();
-        return segments;
+        return parseFasterWhisperJsonContent(content);
     }
 
     private File resolveFasterWhisperScript() {
@@ -295,14 +357,12 @@ public class MeetingService {
         return segments;
     }
 
-    private List<Map<String, Object>> parseFasterWhisperJson(File json) throws Exception {
-        String content = new String(java.nio.file.Files.readAllBytes(json.toPath()), java.nio.charset.StandardCharsets.UTF_8);
-        com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
-        com.fasterxml.jackson.databind.JsonNode root = om.readTree(content);
+    private List<Map<String, Object>> parseFasterWhisperJsonContent(String content) throws Exception {
+        JsonNode root = objectMapper.readTree(content);
         List<Map<String, Object>> segments = new ArrayList<Map<String, Object>>();
-        com.fasterxml.jackson.databind.JsonNode arr = root.isArray() ? root : root.get("segments");
+        JsonNode arr = root.isArray() ? root : root.get("segments");
         if (arr != null && arr.isArray()) {
-            for (com.fasterxml.jackson.databind.JsonNode n : arr) {
+            for (JsonNode n : arr) {
                 String text = n.path("text").asText("").trim();
                 if (text.isEmpty()) {
                     continue;
@@ -313,6 +373,15 @@ public class MeetingService {
                 seg.put("text", text);
                 segments.add(seg);
             }
+        } else {
+            String text = root.path("text").asText("").trim();
+            if (!text.isEmpty()) {
+                Map<String, Object> seg = new LinkedHashMap<String, Object>();
+                seg.put("start", 0.0);
+                seg.put("end", 0.0);
+                seg.put("text", text);
+                segments.add(seg);
+            }
         }
         return segments;
     }
@@ -320,7 +389,7 @@ public class MeetingService {
     private double mediaDuration(File src) {
         try {
             List<String> cmd = Arrays.asList(
-                    properties.getFfprobePath(),
+                    tools.requireFfprobe(),
                     "-v", "error",
                     "-show_entries", "format=duration",
                     "-of", "csv=p=0",
@@ -336,7 +405,7 @@ public class MeetingService {
 
     private void extractWav(File src, File wav) throws Exception {
         List<String> cmd = Arrays.asList(
-                properties.getFfmpegPath(),
+                tools.requireFfmpeg(),
                 "-y",
                 "-i", src.getAbsolutePath(),
                 "-vn",

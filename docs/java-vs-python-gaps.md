@@ -2,9 +2,21 @@
 
 Compared: `E:\idea\free-video-downloader\backend` (Python/FastAPI) vs `E:\idea\free-video-downloader-java\backend-java` (Spring Boot 2.7 / Java 8).
 
-Python tree is **untouched**. Status as of 2026-12-04 (Asia/Shanghai).
+Python tree is **untouched**. Status as of **2026-12-04** (Asia/Shanghai) — after priority 1–5 hardening.
 
-Legend: **Done** = Java now matches behavior reasonably · **Partial** · **Open / blocker**
+Legend: **Done** · **Partial** · **Open / blocker**
+
+---
+
+## Priority hardening (user-approved 1→5)
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | MySQL prod deploy (profiles, compose, health, README) | **Done** — `docker compose up --build` documented; MySQL health + backend healthcheck; Flyway; Hikari; Actuator probes. *(Docker CLI not installed on this lenovo host — compose validated by config/build, not live run.)* |
+| 2 | Download/parse stability | **Done** — `ExternalToolResolver`, clearer missing yt-dlp/ffmpeg errors, cookies file/browser, friendlier `{detail:{success,error}}` envelopes |
+| 3 | Auth/JWT/VIP | **Done** — env-unified secrets, prod weak-JWT fail-fast, UTF-8 signing key, VIP `plusMonths`/`plusYears` + null/blank plan → monthly; SQLite+MySQL ISO timestamps |
+| 4 | AI summarize/chat | **Done** — `OpenAiCompatibleChatService` (DeepSeek default); `AI_*` preferred, `DEEPSEEK_*` fallback; SSE preserved |
+| 5 | Meeting transcription | **Done** — order: `WHISPER_CLI` → `ASR_HTTP_URL` → Python sidecar; documented in README |
 
 ---
 
@@ -12,120 +24,57 @@ Legend: **Done** = Java now matches behavior reasonably · **Partial** · **Open
 
 | Area | Python | Java | Status |
 |------|--------|------|--------|
-| Health | `GET /api/health` | Same | **Done** (dedicated `HealthController`, no JWT/DB) |
+| Health | `GET /api/health` | Same + Actuator `/actuator/health` | **Done** |
 | Parse / download / direct-url | `/api/parse`, `/download`, `/direct-url` | Same | **Done** |
 | Thumbnail proxy | `/api/proxy/thumbnail` | Same | **Done** |
-| Auth | `/api/auth/register\|login\|me` | Same (bcrypt + JWT HS256 72h) | **Done** |
-| Summarize / chat SSE | `/api/summarize`, `/api/chat` | Same + DeepSeek | **Done** |
-| Payment | checkout / webhook / orders | Same (Stripe) | **Done** |
-| Meeting | upload / jobs / summarize SSE | Same routes | **Partial** (see whisper) |
+| Auth | `/api/auth/*` | Same | **Done** |
+| Summarize / chat SSE | `/api/summarize`, `/api/chat` | Same (OpenAI-compatible client) | **Done** |
+| Payment | checkout / webhook / orders | Same (Stripe; checkout still monthly price id) | **Done** |
+| Meeting | upload / jobs / summarize SSE | Same | **Partial** (ASR via CLI/HTTP/Python, not in-JVM Whisper) |
 
 ---
 
-## Behavioral / infra gaps
+## Behavioral gaps
 
-### Douyin WAF challenge solver
+### Douyin WAF
+**Done** — SHA-256 PoW port in `DouyinParserService`.
 
-| | |
-|--|--|
-| Python | `_solve_waf_and_retry`: parse `wci`/`cs`, SHA-256 PoW, set cookie, retry share page |
-| Java (before) | Share-page path had TODO; failed when HTML was WAF interstitial |
-| Java (now) | **Done** — ported PoW solver in `DouyinParserService` |
-| Notes | Public API path still preferred; WAF only matters when API fails |
+### YouTube cookies
+**Done** — `YTDLP_COOKIES_FILE` or `--cookies-from-browser` (default `edge`).
 
-### YouTube cookies-from-browser
+### Meeting STT
+**Partial** — no in-JVM faster-whisper. Use whisper.cpp / HTTP ASR / optional Python sidecar.  
+**Blocker for Java-only air-gapped hosts without CLI/HTTP:** still need one of the three backends.
 
-| | |
-|--|--|
-| Python | `YTDLP_COOKIES_FILE` or `yt_dlp.cookies.extract_cookies_from_browser` (default Edge) + login cookie check |
-| Java (before) | Cookie **file** only (`YTDLP_COOKIES_FILE`) |
-| Java (now) | **Done** — passes `--cookies-from-browser` when no file; default `edge`; YouTube login cookie heuristic via yt-dlp error messaging |
-| Notes | Headless/service accounts: prefer Netscape cookie file. Browser lock on Windows can still fail (same as yt-dlp CLI). |
+### VIP date math
+**Done** — `plusMonths(1)` / `plusYears(1)` with edge-case plan normalization.
 
-### Meeting transcription (faster-whisper)
+### Error envelopes / env
+**Done** for video/auth-style `{detail:{success,error}}`; secrets via env / `.env`.
 
-| | |
-|--|--|
-| Python | In-process `faster_whisper.WhisperModel` (small/int8/cpu) |
-| Java | No JVM port of faster-whisper |
-| Java (now) | **Partial** — (1) `WHISPER_CLI` = whisper.cpp; (2) optional `scripts/faster_whisper_transcribe.py` via `WHISPER_PYTHON` / auto `python` |
-| **Blocker** | True in-JVM parity needs a native/ONNX model stack or always depending on Python sidecar. Documented as open for air-gapped Java-only hosts. |
-
-### VIP date math (`relativedelta`)
-
-| | |
-|--|--|
-| Python | `relativedelta(months=1)` / `years=1` from current VIP end |
-| Java (before) | +30 / +365 days |
-| Java (now) | **Done** — `ZonedDateTime.plusMonths(1)` / `plusYears(1)` |
-
-### Error envelopes
-
-| | |
-|--|--|
-| Python | FastAPI `HTTPException(detail={success, error})` for parse/download/direct-url; plain `detail` string elsewhere |
-| Java | `ApiExceptionHandler` wraps BAD_REQUEST as `{detail:{success:false,error}}` |
-| Status | **Done** for main video paths; auth/payment use `{detail: string}` like FastAPI |
-
-### Env / config
-
-| | |
-|--|--|
-| Python | `.env` via `python-dotenv`; SQLite only |
-| Java (before) | `.env` via `DotEnvLoader`; SQLite only |
-| Java (now) | **Done** — profiles `dev` (SQLite) / `prod` (MySQL); secrets via env; Flyway on MySQL; Actuator; Docker Compose |
-
-### Enterprise deployability
-
-| Item | Status |
-|------|--------|
-| Spring Boot 2.7 / Java 8 | **Done** |
-| Profile-based config | **Done** (`dev`/`prod`) |
-| MySQL primary + HikariCP | **Done** (`prod`) |
-| SQLite optional local | **Done** (`dev`, default) |
-| Layered packages | **Done** (controller/service/repository/config/security) |
-| Actuator health | **Done** (`/actuator/health`) |
-| Structured logging | **Done** (`logback-spring.xml`) |
-| Externalized secrets | **Done** (env / `.env`, no secrets in yml) |
-| Dockerfile + docker-compose (MySQL) | **Done** |
-| Deploy README | **Done** (`README.md`) |
+### Enterprise MySQL
+**Done** — `prod` profile, Flyway `V1__init.sql`, Docker Compose, Actuator, logback.
 
 ---
 
-## Still open / true blockers
+## Still open
 
-1. **In-process faster-whisper without Python** — needs separate model runtime; use CLI or Python helper.
-2. **Stripe live ops** — needs user Stripe keys/webhook endpoint; code parity exists.
-3. **Douyin API churn** — both stacks depend on undocumented public endpoints; WAF PoW may change.
-4. **Nested/old copies** — canonical code: `E:\idea\free-video-downloader-java\backend-java` (not the accidental nested `backend-java\backend-java`).
-
----
-
-## What the user must configure
-
-| Variable | Required for | Example |
-|----------|--------------|---------|
-| `SPRING_PROFILES_ACTIVE` | prod MySQL | `prod` (default `dev` = SQLite) |
-| `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` | prod | see `.env.example` |
-| `DEEPSEEK_API_KEY` | AI summarize/chat/meeting notes | `sk-...` |
-| `JWT_SECRET` | auth (prod) | long random string |
-| `YTDLP_PATH` / `FFMPEG_PATH` / `FFPROBE_PATH` | video (if not on PATH) | Windows full paths |
-| `YTDLP_COOKIES_FILE` or `YTDLP_COOKIES_FROM_BROWSER` | YouTube | file preferred for servers |
-| `WHISPER_CLI` or Python + `faster-whisper` | meeting STT | see README |
-| `STRIPE_*` / `FRONTEND_URL` | payments | Stripe dashboard |
+1. In-JVM Whisper/ONNX without external CLI/HTTP/Python.
+2. Stripe live keys / yearly checkout price id wiring (monthly only in create-checkout today; VIP math already supports yearly).
+3. Douyin public API / WAF churn (upstream).
+4. Live `docker compose` smoke on this machine (Docker not installed here).
 
 ---
 
-## How to run with MySQL
+## Configure & run MySQL
 
 ```bat
 cd E:\idea\free-video-downloader-java\backend-java
 copy .env.example .env
-REM set SPRING_PROFILES_ACTIVE=prod and MYSQL_* in .env
-docker compose up -d mysql
-mvn -DskipTests spring-boot:run
+REM set JWT_SECRET, AI_API_KEY or DEEPSEEK_API_KEY, MYSQL_PASSWORD
+docker compose up --build
 ```
 
-Or full stack: `docker compose up --build`.
+Or host JVM + compose MySQL: `docker compose up -d mysql` then `SPRING_PROFILES_ACTIVE=prod` + `MYSQL_*` + `mvn spring-boot:run`.
 
-Health: `http://127.0.0.1:8000/api/health` and `http://127.0.0.1:8000/actuator/health`.
+Must configure: `JWT_SECRET`, `MYSQL_*` (prod), `AI_API_KEY`/`DEEPSEEK_API_KEY`, yt-dlp/ffmpeg, optional cookies & meeting ASR backends.

@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 @Service
@@ -28,14 +29,14 @@ public class JwtService {
                 .claim("email", email)
                 .setIssuedAt(new Date(now))
                 .setExpiration(new Date(exp))
-                .signWith(SignatureAlgorithm.HS256, properties.getJwtSecret().getBytes())
+                .signWith(SignatureAlgorithm.HS256, signingKey())
                 .compact();
     }
 
     public Claims parse(String token) {
         try {
             return Jwts.parser()
-                    .setSigningKey(properties.getJwtSecret().getBytes())
+                    .setSigningKey(signingKey())
                     .parseClaimsJws(token)
                     .getBody();
         } catch (ExpiredJwtException e) {
@@ -43,5 +44,13 @@ public class JwtService {
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "无效的 Token");
         }
+    }
+
+    private byte[] signingKey() {
+        String secret = properties.getJwtSecret();
+        if (secret == null || secret.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "JWT_SECRET 未配置");
+        }
+        return secret.getBytes(StandardCharsets.UTF_8);
     }
 }

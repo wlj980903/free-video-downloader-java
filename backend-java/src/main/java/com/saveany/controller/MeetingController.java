@@ -6,7 +6,7 @@ import com.saveany.dto.ApiRequests;
 import com.saveany.model.User;
 import com.saveany.security.AuthRequired;
 import com.saveany.security.UserContext;
-import com.saveany.service.DeepSeekService;
+import com.saveany.service.OpenAiCompatibleChatService;
 import com.saveany.service.MeetingService;
 import com.saveany.util.JsonMaps;
 import com.saveany.util.SseHelper;
@@ -34,19 +34,19 @@ import java.util.concurrent.Executors;
 public class MeetingController {
 
     private final MeetingService meetingService;
-    private final DeepSeekService deepSeekService;
+    private final OpenAiCompatibleChatService chatService;
     private final SummarizeController summarizeController;
     private final SaveAnyProperties properties;
     private final ObjectMapper objectMapper;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     public MeetingController(MeetingService meetingService,
-                             DeepSeekService deepSeekService,
+                             OpenAiCompatibleChatService chatService,
                              SummarizeController summarizeController,
                              SaveAnyProperties properties,
                              ObjectMapper objectMapper) {
         this.meetingService = meetingService;
-        this.deepSeekService = deepSeekService;
+        this.chatService = chatService;
         this.summarizeController = summarizeController;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -105,7 +105,7 @@ public class MeetingController {
                     for (int i = 0; i < pieces.size(); i++) {
                         SseHelper.sendJson(emitter, objectMapper, "status",
                                 JsonMaps.of("message", "正在整理第 " + (i + 1) + "/" + pieces.size() + " 段转写"));
-                        notes.add(deepSeekService.complete(
+                        notes.add(chatService.complete(
                                 "下面是会议转写的一段。请用中文提炼讨论内容、结论和待办，保持简短，不要开场白。\n\n"
                                         + pieces.get(i),
                                 1200));
@@ -123,7 +123,7 @@ public class MeetingController {
                 String truncated = source.length() > 30000 ? source.substring(0, 30000) : source;
                 String prompt = MeetingService.meetingPrompt(truncated);
                 String system = "你是会议纪要助手，只根据转写整理，不编造转写里没有的决定。";
-                deepSeekService.streamPrompt(prompt, system, token -> {
+                chatService.streamPrompt(prompt, system, token -> {
                     try {
                         SseHelper.sendJson(emitter, objectMapper, "summary", token);
                     } catch (Exception e) {
@@ -133,7 +133,7 @@ public class MeetingController {
 
                 String mindmapPrompt = "请把下面的会议内容整理成思维导图，使用中文 Markdown 标题层级（#、##、###）。"
                         + "最外层是会议主题，第二层是议题，第三层是结论或待办。只输出 Markdown。\n\n" + truncated;
-                String mindmap = deepSeekService.complete(mindmapPrompt, 4096);
+                String mindmap = chatService.complete(mindmapPrompt, 4096);
                 SseHelper.sendJson(emitter, objectMapper, "mindmap", JsonMaps.of("markdown", mindmap));
                 SseHelper.sendJson(emitter, objectMapper, "quota", JsonMaps.of(
                         "remaining", p.remaining,

@@ -1,10 +1,11 @@
-version: "3.8"
-
 services:
   mysql:
     image: mysql:8.0
     container_name: saveany-mysql
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-saveany}
@@ -14,17 +15,25 @@ services:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - saveany-mysql-data:/var/lib/mysql
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
-      interval: 10s
+      # $$ → container env (Compose escapes); works with env_file / environment above
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 20s
 
   backend:
     build: .
     container_name: saveany-backend-java
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     depends_on:
       mysql:
         condition: service_healthy
@@ -32,26 +41,43 @@ services:
       - "${SERVER_PORT:-8000}:8000"
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      SERVER_PORT: 8000
+      SERVER_PORT: "8000"
       MYSQL_HOST: mysql
-      MYSQL_PORT: 3306
+      MYSQL_PORT: "3306"
       MYSQL_DATABASE: ${MYSQL_DATABASE:-saveany}
       MYSQL_USER: ${MYSQL_USER:-saveany}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-saveany}
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      MYSQL_USE_SSL: "false"
+      # Override in .env for real deployments; this default is only for first local compose boot
+      JWT_SECRET: ${JWT_SECRET:-saveany-compose-local-secret-rotate-before-real-prod-use}
+      # Prefer AI_*; DEEPSEEK_* kept as compatible defaults (app falls back)
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_PRICE_ID_MONTHLY: ${STRIPE_PRICE_ID_MONTHLY:-}
       YTDLP_COOKIES_FILE: ${YTDLP_COOKIES_FILE:-}
-      WHISPER_PYTHON: python3
+      YTDLP_COOKIES_FROM_BROWSER: ${YTDLP_COOKIES_FROM_BROWSER:-}
+      WHISPER_CLI: ${WHISPER_CLI:-}
+      ASR_HTTP_URL: ${ASR_HTTP_URL:-}
+      ASR_HTTP_TOKEN: ${ASR_HTTP_TOKEN:-}
+      WHISPER_PYTHON: ${WHISPER_PYTHON:-python3}
     volumes:
       - saveany-data:/data
       - saveany-logs:/app/logs
-      # Optional: mount Netscape cookies for YouTube
+      # Optional Netscape cookies for YouTube (set YTDLP_COOKIES_FILE=/data/cookies.txt)
       # - ./cookies.txt:/data/cookies.txt:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
 
 volumes:
   saveany-mysql-data:

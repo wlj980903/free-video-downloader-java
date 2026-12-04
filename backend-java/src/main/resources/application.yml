@@ -25,6 +25,11 @@ saveany:
   download-dir: ${SAVEANY_DOWNLOAD_DIR:./downloads}
   jwt-secret: ${JWT_SECRET:saveany-dev-secret-change-in-production}
   jwt-expire-hours: 72
+  require-strong-jwt: true
+  # OpenAI-compatible AI (DeepSeek default). AI_* preferred; DEEPSEEK_* still works.
+  ai-api-key: ${AI_API_KEY:${DEEPSEEK_API_KEY:}}
+  ai-base-url: ${AI_BASE_URL:${DEEPSEEK_BASE_URL:https://api.deepseek.com}}
+  ai-model: ${AI_MODEL:${DEEPSEEK_MODEL:deepseek-chat}}
   deepseek-api-key: ${DEEPSEEK_API_KEY:}
   deepseek-base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
   deepseek-model: ${DEEPSEEK_MODEL:deepseek-chat}
@@ -40,6 +45,8 @@ saveany:
   free-daily-summary-limit: 3
   whisper-cli: ${WHISPER_CLI:}
   whisper-python: ${WHISPER_PYTHON:}
+  asr-http-url: ${ASR_HTTP_URL:}
+  asr-http-token: ${ASR_HTTP_TOKEN:}
   meeting-dir: ${SAVEANY_MEETING_DIR:./data/meetings}
 
 management:
@@ -50,9 +57,20 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+      probes:
+        enabled: true
   health:
     db:
       enabled: true
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+info:
+  app:
+    name: saveany-backend-java
+    java: 8
+    spring-boot: 2.7.18
 
 logging:
   level:

@@ -1,0 +1,14 @@
+target/
+.git/
+.idea/
+*.iml
+.env
+data/
+downloads/
+logs/
+*.db
+*.log
+logs-run.*
+README.md
+docs/
+**/.DS_Store

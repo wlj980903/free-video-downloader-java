@@ -3,6 +3,7 @@ package com.saveany.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saveany.config.SaveAnyProperties;
+import com.saveany.util.ExternalToolResolver;
 import com.saveany.util.ProcessRunner;
 import org.springframework.stereotype.Service;
 
@@ -20,10 +21,12 @@ public class YtDlpService {
 
     private final SaveAnyProperties properties;
     private final ObjectMapper objectMapper;
+    private final ExternalToolResolver tools;
 
-    public YtDlpService(SaveAnyProperties properties, ObjectMapper objectMapper) {
+    public YtDlpService(SaveAnyProperties properties, ObjectMapper objectMapper, ExternalToolResolver tools) {
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.tools = tools;
     }
 
     public Map<String, Object> parseVideo(String url) throws Exception {
@@ -35,7 +38,7 @@ public class YtDlpService {
 
         ProcessRunner.Result result = ProcessRunner.run(cmd, 180);
         if (result.exitCode != 0) {
-            throw new IllegalArgumentException(youtubeHint(url, trimErr(result.stderr, result.stdout)));
+            throw new IllegalArgumentException(friendlyToolError(url, result));
         }
         JsonNode info = objectMapper.readTree(result.stdout);
         return buildParseResult(info);
@@ -48,7 +51,8 @@ public class YtDlpService {
         }
         String effectiveFormat = formatId == null || formatId.isEmpty()
                 ? "bestvideo+bestaudio/best" : formatId;
-        if (!hasFfmpeg() && effectiveFormat.contains("+")) {
+        boolean ffmpegOk = tools.hasFfmpeg();
+        if (!ffmpegOk && effectiveFormat.contains("+")) {
             effectiveFormat = "best";
         }
 
@@ -59,11 +63,11 @@ public class YtDlpService {
         cmd.add("-o");
         cmd.add(outtmpl);
         cmd.add("--no-playlist");
-        if (hasFfmpeg()) {
+        if (ffmpegOk) {
             cmd.add("--merge-output-format");
             cmd.add("mp4");
             cmd.add("--ffmpeg-location");
-            cmd.add(ffmpegDirOrBin());
+            cmd.add(tools.ffmpegLocationForYtDlp());
         }
         addCookies(cmd, url);
         cmd.add("--print");
@@ -72,7 +76,7 @@ public class YtDlpService {
 
         ProcessRunner.Result result = ProcessRunner.run(cmd, 600);
         if (result.exitCode != 0) {
-            throw new IllegalArgumentException(youtubeHint(url, trimErr(result.stderr, result.stdout)));
+            throw new IllegalArgumentException(friendlyToolError(url, result));
         }
 
         String filepath = findDownloadedFile(dir, result.stdout);
@@ -101,7 +105,7 @@ public class YtDlpService {
 
         ProcessRunner.Result result = ProcessRunner.run(cmd, 180);
         if (result.exitCode != 0) {
-            throw new IllegalArgumentException(youtubeHint(url, trimErr(result.stderr, result.stdout)));
+            throw new IllegalArgumentException(friendlyToolError(url, result));
         }
         JsonNode info = objectMapper.readTree(result.stdout);
         String direct = text(info, "url");
@@ -132,7 +136,7 @@ public class YtDlpService {
         cmd.add(url);
         ProcessRunner.Result result = ProcessRunner.run(cmd, 180);
         if (result.exitCode != 0) {
-            throw new IllegalArgumentException(youtubeHint(url, trimErr(result.stderr, result.stdout)));
+            throw new IllegalArgumentException(friendlyToolError(url, result));
         }
         return objectMapper.readTree(result.stdout);
     }
@@ -161,7 +165,7 @@ public class YtDlpService {
         cmd.add(url);
         ProcessRunner.Result result = ProcessRunner.run(cmd, 180);
         if (result.exitCode != 0) {
-            throw new IllegalArgumentException(youtubeHint(url, trimErr(result.stderr, result.stdout)));
+            throw new IllegalArgumentException(friendlyToolError(url, result));
         }
         File[] files = dir.listFiles();
         if (files == null) {
@@ -280,10 +284,20 @@ public class YtDlpService {
 
     private List<String> baseCmd() {
         List<String> cmd = new ArrayList<String>();
-        cmd.add(properties.getYtdlpPath());
+        cmd.add(tools.requireYtDlp());
         cmd.add("--quiet");
         cmd.add("--no-warnings");
         return cmd;
+    }
+
+    private String friendlyToolError(String url, ProcessRunner.Result result) {
+        String err = youtubeHint(url, trimErr(result.stderr, result.stdout));
+        String lower = err == null ? "" : err.toLowerCase(Locale.ROOT);
+        if (lower.contains("not found") || lower.contains("cannot find")
+                || lower.contains("no such file") || lower.contains("不是内部或外部命令")) {
+            return "无法启动 yt-dlp/ffmpeg。请确认已安装并配置 YTDLP_PATH / FFMPEG_PATH。原始错误：" + err;
+        }
+        return err;
     }
 
     private void addCookies(List<String> cmd) {
@@ -318,27 +332,6 @@ public class YtDlpService {
         }
         String lowered = url.toLowerCase(Locale.ROOT);
         return lowered.contains("youtube.com") || lowered.contains("youtu.be");
-    }
-
-    private boolean hasFfmpeg() {
-        try {
-            List<String> cmd = new ArrayList<String>();
-            cmd.add(properties.getFfmpegPath());
-            cmd.add("-version");
-            ProcessRunner.Result r = ProcessRunner.run(cmd, 10);
-            return r.exitCode == 0;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private String ffmpegDirOrBin() {
-        File f = new File(properties.getFfmpegPath());
-        if (f.isFile()) {
-            File parent = f.getParentFile();
-            return parent == null ? properties.getFfmpegPath() : parent.getAbsolutePath();
-        }
-        return properties.getFfmpegPath();
     }
 
     private String findDownloadedFile(File dir, String stdout) {

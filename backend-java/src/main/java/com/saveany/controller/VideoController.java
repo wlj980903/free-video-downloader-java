@@ -57,6 +57,10 @@ public class VideoController {
                 data = ytDlpService.parseVideo(req.getUrl());
             }
             return JsonMaps.success(data);
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "解析失败: " + e.getMessage());
         }
@@ -84,6 +88,8 @@ public class VideoController {
                     .body(new FileSystemResource(file));
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "下载失败: " + e.getMessage());
         }
@@ -93,6 +99,8 @@ public class VideoController {
     public Map<String, Object> directUrl(@Valid @RequestBody ApiRequests.DownloadRequest req) {
         try {
             return JsonMaps.success(ytDlpService.getDirectUrl(req.getUrl(), req.getFormat_id()));
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "获取直链失败: " + e.getMessage());
         }

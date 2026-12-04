@@ -134,8 +134,10 @@ public class UserRepository {
             }
         }
         // Match Python dateutil.relativedelta(months=1) / years=1
+        // Null/blank/unknown plan → monthly (safe default for both SQLite & MySQL paths)
+        String plan = planType == null ? "" : planType.trim().toLowerCase();
         ZonedDateTime expire;
-        if ("yearly".equals(planType)) {
+        if ("yearly".equals(plan) || "year".equals(plan) || "annual".equals(plan)) {
             expire = base.plusYears(1);
         } else {
             expire = base.plusMonths(1);

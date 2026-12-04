@@ -8,9 +8,17 @@ public class SaveAnyProperties {
     private String downloadDir = "./downloads";
     private String jwtSecret = "saveany-dev-secret-change-in-production";
     private int jwtExpireHours = 72;
+
+    /** OpenAI-compatible API key (AI_API_KEY preferred; falls back to DEEPSEEK_API_KEY). */
+    private String aiApiKey = "";
+    private String aiBaseUrl = "";
+    private String aiModel = "";
+
+    /** Legacy DeepSeek-specific bindings (still supported). */
     private String deepseekApiKey = "";
     private String deepseekBaseUrl = "https://api.deepseek.com";
     private String deepseekModel = "deepseek-chat";
+
     private String frontendUrl = "http://localhost:5173";
     private String stripeSecretKey = "";
     private String stripeWebhookSecret = "";
@@ -23,7 +31,11 @@ public class SaveAnyProperties {
     private int freeDailySummaryLimit = 3;
     private String whisperCli = "";
     private String whisperPython = "";
+    /** Optional HTTP ASR endpoint (POST multipart wav). */
+    private String asrHttpUrl = "";
+    private String asrHttpToken = "";
     private String meetingDir = "./data/meetings";
+    private boolean requireStrongJwt = true;
 
     public String getDownloadDir() {
         return downloadDir;
@@ -34,7 +46,7 @@ public class SaveAnyProperties {
     }
 
     public String getJwtSecret() {
-        return firstNonBlank(System.getProperty("JWT_SECRET"), jwtSecret);
+        return firstNonBlank(envOrProp("JWT_SECRET"), jwtSecret);
     }
 
     public void setJwtSecret(String jwtSecret) {
@@ -49,24 +61,65 @@ public class SaveAnyProperties {
         this.jwtExpireHours = jwtExpireHours;
     }
 
+    public String getAiApiKey() {
+        return firstNonBlank(
+                envOrProp("AI_API_KEY"),
+                envOrProp("DEEPSEEK_API_KEY"),
+                aiApiKey,
+                deepseekApiKey);
+    }
+
+    public void setAiApiKey(String aiApiKey) {
+        this.aiApiKey = aiApiKey;
+    }
+
+    public String getAiBaseUrl() {
+        String v = firstNonBlank(
+                envOrProp("AI_BASE_URL"),
+                envOrProp("DEEPSEEK_BASE_URL"),
+                aiBaseUrl,
+                deepseekBaseUrl);
+        return v.isEmpty() ? "https://api.deepseek.com" : v;
+    }
+
+    public void setAiBaseUrl(String aiBaseUrl) {
+        this.aiBaseUrl = aiBaseUrl;
+    }
+
+    public String getAiModel() {
+        String v = firstNonBlank(
+                envOrProp("AI_MODEL"),
+                envOrProp("DEEPSEEK_MODEL"),
+                aiModel,
+                deepseekModel);
+        return v.isEmpty() ? "deepseek-chat" : v;
+    }
+
+    public void setAiModel(String aiModel) {
+        this.aiModel = aiModel;
+    }
+
+    /** @deprecated use {@link #getAiApiKey()} */
     public String getDeepseekApiKey() {
-        return firstNonBlank(System.getProperty("DEEPSEEK_API_KEY"), deepseekApiKey);
+        return getAiApiKey();
     }
 
     public void setDeepseekApiKey(String deepseekApiKey) {
         this.deepseekApiKey = deepseekApiKey;
     }
 
+    /** @deprecated use {@link #getAiBaseUrl()} */
     public String getDeepseekBaseUrl() {
-        return firstNonBlank(System.getProperty("DEEPSEEK_BASE_URL"), deepseekBaseUrl);
+        return getAiBaseUrl();
     }
 
     public void setDeepseekBaseUrl(String deepseekBaseUrl) {
         this.deepseekBaseUrl = deepseekBaseUrl;
     }
 
+    /** @deprecated use {@link #getAiModel()} */
     public String getDeepseekModel() {
-        return firstNonBlank(System.getProperty("DEEPSEEK_MODEL"), deepseekModel);
+        return getAiModel();
     }
 
     public void setDeepseekModel(String deepseekModel) {
@@ -74,7 +127,7 @@ public class SaveAnyProperties {
     }
 
     public String getFrontendUrl() {
-        return firstNonBlank(System.getProperty("FRONTEND_URL"), frontendUrl);
+        return firstNonBlank(envOrProp("FRONTEND_URL"), frontendUrl);
     }
 
     public void setFrontendUrl(String frontendUrl) {
@@ -82,7 +135,7 @@ public class SaveAnyProperties {
     }
 
     public String getStripeSecretKey() {
-        return firstNonBlank(System.getProperty("STRIPE_SECRET_KEY"), stripeSecretKey);
+        return firstNonBlank(envOrProp("STRIPE_SECRET_KEY"), stripeSecretKey);
     }
 
     public void setStripeSecretKey(String stripeSecretKey) {
@@ -90,7 +143,7 @@ public class SaveAnyProperties {
     }
 
     public String getStripeWebhookSecret() {
-        return firstNonBlank(System.getProperty("STRIPE_WEBHOOK_SECRET"), stripeWebhookSecret);
+        return firstNonBlank(envOrProp("STRIPE_WEBHOOK_SECRET"), stripeWebhookSecret);
     }
 
     public void setStripeWebhookSecret(String stripeWebhookSecret) {
@@ -98,7 +151,7 @@ public class SaveAnyProperties {
     }
 
     public String getStripePriceIdMonthly() {
-        return firstNonBlank(System.getProperty("STRIPE_PRICE_ID_MONTHLY"), stripePriceIdMonthly);
+        return firstNonBlank(envOrProp("STRIPE_PRICE_ID_MONTHLY"), stripePriceIdMonthly);
     }
 
     public void setStripePriceIdMonthly(String stripePriceIdMonthly) {
@@ -106,7 +159,7 @@ public class SaveAnyProperties {
     }
 
     public String getYtdlpPath() {
-        return firstNonBlank(System.getProperty("YTDLP_PATH"), ytdlpPath);
+        return firstNonBlank(envOrProp("YTDLP_PATH"), ytdlpPath);
     }
 
     public void setYtdlpPath(String ytdlpPath) {
@@ -114,7 +167,7 @@ public class SaveAnyProperties {
     }
 
     public String getFfmpegPath() {
-        return firstNonBlank(System.getProperty("FFMPEG_PATH"), ffmpegPath);
+        return firstNonBlank(envOrProp("FFMPEG_PATH"), ffmpegPath);
     }
 
     public void setFfmpegPath(String ffmpegPath) {
@@ -122,7 +175,7 @@ public class SaveAnyProperties {
     }
 
     public String getFfprobePath() {
-        return firstNonBlank(System.getProperty("FFPROBE_PATH"), ffprobePath);
+        return firstNonBlank(envOrProp("FFPROBE_PATH"), ffprobePath);
     }
 
     public void setFfprobePath(String ffprobePath) {
@@ -169,12 +222,40 @@ public class SaveAnyProperties {
         this.whisperPython = whisperPython;
     }
 
+    public String getAsrHttpUrl() {
+        return firstNonBlank(envOrProp("ASR_HTTP_URL"), asrHttpUrl);
+    }
+
+    public void setAsrHttpUrl(String asrHttpUrl) {
+        this.asrHttpUrl = asrHttpUrl;
+    }
+
+    public String getAsrHttpToken() {
+        return firstNonBlank(envOrProp("ASR_HTTP_TOKEN"), asrHttpToken);
+    }
+
+    public void setAsrHttpToken(String asrHttpToken) {
+        this.asrHttpToken = asrHttpToken;
+    }
+
     public String getMeetingDir() {
         return meetingDir;
     }
 
     public void setMeetingDir(String meetingDir) {
         this.meetingDir = meetingDir;
+    }
+
+    public boolean isRequireStrongJwt() {
+        String env = envOrProp("REQUIRE_STRONG_JWT");
+        if (env != null && !env.isEmpty()) {
+            return !"false".equalsIgnoreCase(env) && !"0".equals(env);
+        }
+        return requireStrongJwt;
+    }
+
+    public void setRequireStrongJwt(boolean requireStrongJwt) {
+        this.requireStrongJwt = requireStrongJwt;
     }
 
     private static String envOrProp(String key) {
@@ -185,10 +266,15 @@ public class SaveAnyProperties {
         return System.getProperty(key);
     }
 
-    private static String firstNonBlank(String preferred, String fallback) {
-        if (preferred != null && !preferred.trim().isEmpty()) {
-            return preferred.trim();
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
         }
-        return fallback == null ? "" : fallback;
+        for (String v : values) {
+            if (v != null && !v.trim().isEmpty()) {
+                return v.trim();
+            }
+        }
+        return "";
     }
 }

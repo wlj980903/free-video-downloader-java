@@ -6,7 +6,7 @@ import com.saveany.dto.ApiRequests;
 import com.saveany.model.User;
 import com.saveany.repository.UserRepository;
 import com.saveany.security.UserContext;
-import com.saveany.service.DeepSeekService;
+import com.saveany.service.OpenAiCompatibleChatService;
 import com.saveany.service.SubtitleExtractorService;
 import com.saveany.util.JsonMaps;
 import com.saveany.util.SseHelper;
@@ -27,19 +27,19 @@ import java.util.concurrent.Executors;
 public class SummarizeController {
 
     private final SubtitleExtractorService subtitleExtractorService;
-    private final DeepSeekService deepSeekService;
+    private final OpenAiCompatibleChatService chatService;
     private final UserRepository userRepository;
     private final SaveAnyProperties properties;
     private final ObjectMapper objectMapper;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     public SummarizeController(SubtitleExtractorService subtitleExtractorService,
-                               DeepSeekService deepSeekService,
+                               OpenAiCompatibleChatService chatService,
                                UserRepository userRepository,
                                SaveAnyProperties properties,
                                ObjectMapper objectMapper) {
         this.subtitleExtractorService = subtitleExtractorService;
-        this.deepSeekService = deepSeekService;
+        this.chatService = chatService;
         this.userRepository = userRepository;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -71,7 +71,7 @@ public class SummarizeController {
                 }
 
                 String fullText = String.valueOf(subtitle.get("full_text"));
-                deepSeekService.summarizeStream(fullText, req.getLanguage(), token -> {
+                chatService.summarizeStream(fullText, req.getLanguage(), token -> {
                     try {
                         // Python yields raw token strings as JSON-encoded string payload
                         SseHelper.sendJson(emitter, objectMapper, "summary", token);
@@ -80,7 +80,7 @@ public class SummarizeController {
                     }
                 });
 
-                String mindmap = deepSeekService.generateMindmap(fullText, req.getLanguage());
+                String mindmap = chatService.generateMindmap(fullText, req.getLanguage());
                 SseHelper.sendJson(emitter, objectMapper, "mindmap", JsonMaps.of("markdown", mindmap));
                 SseHelper.sendJson(emitter, objectMapper, "quota", JsonMaps.of(
                         "remaining", p.remaining,
@@ -111,7 +111,7 @@ public class SummarizeController {
                     }
                     subtitleText = String.valueOf(subtitle.get("full_text"));
                 }
-                deepSeekService.chatStream(subtitleText, req.getQuestion(), token -> {
+                chatService.chatStream(subtitleText, req.getQuestion(), token -> {
                     try {
                         SseHelper.sendJson(emitter, objectMapper, "answer", token);
                     } catch (Exception e) {

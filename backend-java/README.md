@@ -1,6 +1,6 @@
 # SaveAny Java Backend
 
-Spring Boot **2.7** / **Java 8** 后端。仓库级说明（克隆、环境变量总表、与 Python 关系）见根目录 [`../README.md`](../README.md)。
+Spring Boot **2.7** / **Java 8** 后端。仓库级说明（克隆、环境变量总表等）见根目录 [`../README.md`](../README.md)。
 
 默认 HTTP 端口：**8000**。配置通过项目根下的 `.env`（从 `.env.example` 复制）加载，**不要提交真实密码**。
 

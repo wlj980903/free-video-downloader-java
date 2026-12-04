@@ -1,0 +1,62 @@
+server:
+  port: ${SERVER_PORT:8000}
+  address: 0.0.0.0
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+spring:
+  application:
+    name: saveany-backend-java
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      max-file-size: 2GB
+      max-request-size: 2GB
+  jackson:
+    default-property-inclusion: non_null
+  main:
+    allow-bean-definition-overriding: false
+
+saveany:
+  download-dir: ${SAVEANY_DOWNLOAD_DIR:./downloads}
+  jwt-secret: ${JWT_SECRET:saveany-dev-secret-change-in-production}
+  jwt-expire-hours: 72
+  deepseek-api-key: ${DEEPSEEK_API_KEY:}
+  deepseek-base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+  deepseek-model: ${DEEPSEEK_MODEL:deepseek-chat}
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  stripe-secret-key: ${STRIPE_SECRET_KEY:}
+  stripe-webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+  stripe-price-id-monthly: ${STRIPE_PRICE_ID_MONTHLY:}
+  ytdlp-path: ${YTDLP_PATH:yt-dlp}
+  ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
+  ffprobe-path: ${FFPROBE_PATH:ffprobe}
+  cookies-file: ${YTDLP_COOKIES_FILE:}
+  cookies-from-browser: ${YTDLP_COOKIES_FROM_BROWSER:edge}
+  free-daily-summary-limit: 3
+  whisper-cli: ${WHISPER_CLI:}
+  whisper-python: ${WHISPER_PYTHON:}
+  meeting-dir: ${SAVEANY_MEETING_DIR:./data/meetings}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    db:
+      enabled: true
+
+logging:
+  level:
+    root: INFO
+    com.saveany: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

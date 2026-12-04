@@ -1,0 +1,59 @@
+version: "3.8"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: saveany-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-saveany}
+      MYSQL_USER: ${MYSQL_USER:-saveany}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-saveany}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - saveany-mysql-data:/var/lib/mysql
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: .
+    container_name: saveany-backend-java
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${SERVER_PORT:-8000}:8000"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8000
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-saveany}
+      MYSQL_USER: ${MYSQL_USER:-saveany}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-saveany}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_ID_MONTHLY: ${STRIPE_PRICE_ID_MONTHLY:-}
+      YTDLP_COOKIES_FILE: ${YTDLP_COOKIES_FILE:-}
+      WHISPER_PYTHON: python3
+    volumes:
+      - saveany-data:/data
+      - saveany-logs:/app/logs
+      # Optional: mount Netscape cookies for YouTube
+      # - ./cookies.txt:/data/cookies.txt:ro
+
+volumes:
+  saveany-mysql-data:
+  saveany-data:
+  saveany-logs:

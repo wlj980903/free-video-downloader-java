@@ -1,14 +1,12 @@
 # 万能视频下载（Java 版）
 
-面向多平台视频解析与下载的 **Java 后端重写**，配套 Vue 前端。仓库路径：[`wlj980903/free-video-downloader-java`](https://github.com/wlj980903/free-video-downloader-java)。
-
-本仓库与 Python 原版 **独立维护**。Python 工程仍在 sibling 仓库 [`free-video-downloader`](https://github.com/wlj980903/free-video-downloader)（或你本机旁路的同名目录），**请勿在本仓库改动 Python 代码**。
+面向多平台视频解析与下载的 **Java 后端**，配套 Vue 前端。仓库：[`wlj980903/free-video-downloader-java`](https://github.com/wlj980903/free-video-downloader-java)。
 
 | 目录 | 说明 |
 |------|------|
 | `backend-java/` | Spring Boot 2.7 / Java 8 API（默认端口 **8000**） |
 | `frontend/` | Vue 3 + Vite 前端（开发时代理 `/api` → `8000`） |
-| `docs/` | CentOS 部署与 Java/Python 差异说明 |
+| `docs/` | CentOS 部署等说明文档 |
 
 ---
 
@@ -17,7 +15,7 @@
 - 视频解析 / 下载 / 直链（yt-dlp + ffmpeg）
 - 用户注册登录、JWT、VIP（Stripe 可选）
 - AI 摘要与对话（OpenAI 兼容接口，默认 DeepSeek）
-- 会议音频上传与转写（whisper.cpp / HTTP ASR / 可选 Python sidecar）
+- 会议音频上传与转写（whisper.cpp 或 HTTP ASR）
 - 本地与生产统一走 **MySQL + Flyway**；同一 jar 可经 systemd 部署到 CentOS
 
 ---
@@ -146,8 +144,7 @@ npm run dev
 | `DEEPSEEK_API_KEY` 等 | 兼容旧配置 | 无 `AI_API_KEY` 时使用 |
 | `YTDLP_PATH` / `FFMPEG_PATH` / `FFPROBE_PATH` | 外部工具路径 | 不在 PATH 时设置 |
 | `YTDLP_COOKIES_FILE` / `YTDLP_COOKIES_FROM_BROWSER` | YouTube cookies | 浏览器默认 `edge` |
-| `WHISPER_CLI` / `ASR_HTTP_URL` / `ASR_HTTP_TOKEN` | 会议转写 | 可选；回退顺序见代码 |
-| `WHISPER_PYTHON` | Python sidecar | 可选 |
+| `WHISPER_CLI` / `ASR_HTTP_URL` / `ASR_HTTP_TOKEN` | 会议转写 | 可选；whisper.cpp 或云端 ASR |
 | `SERVER_PORT` | HTTP 端口 | 默认 `8000` |
 | `SAVEANY_DOWNLOAD_DIR` / `SAVEANY_MEETING_DIR` | 下载与会议目录 | 本地有默认相对路径 |
 | `FRONTEND_URL` | 前端地址 | Stripe / CORS 相关 |
@@ -200,19 +197,7 @@ curl -s http://127.0.0.1:8000/actuator/health
 | 会议 | `POST /api/meeting/upload` 等 |
 | 支付 | `/api/payment/*`（需配置 Stripe） |
 
-更细的后端说明见 [`backend-java/README.md`](backend-java/README.md)。与 Python 能力对照见 [`docs/java-vs-python-gaps.md`](docs/java-vs-python-gaps.md)。
-
----
-
-## 与 Python 仓库的关系
-
-| | Python | 本仓库（Java） |
-|--|--------|----------------|
-| 仓库 | `free-video-downloader` | `free-video-downloader-java` |
-| 运行时 | FastAPI / Python | Spring Boot / Java 8 |
-| 本仓库策略 | **不修改** | 独立演进，HTTP API 尽量对齐 |
-
-开发与部署请只在本 Java 仓库内操作；不要把本仓库的改动合入 Python 树。
+更细的后端说明见 [`backend-java/README.md`](backend-java/README.md)。
 
 ---
 

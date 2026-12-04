@@ -1,7 +1,7 @@
 # SaveAny Java Backend (Spring Boot 2.7 / Java 8)
 
 Path: `E:\idea\free-video-downloader-java\backend-java`  
-Python tree is **not** modified. HTTP port **8000**.
+Frontend: `E:\idea\free-video-downloader-java\frontend`（`npm run dev`，代理到本服务 **8000**）。
 
 ## Profiles
 
@@ -38,7 +38,7 @@ JWT_SECRET=YOUR_JWT_SECRET_CHANGE_ME
 DEEPSEEK_API_KEY=YOUR_DEEPSEEK_API_KEY
 ```
 
-### 2) 启动
+### 2) 启动后端
 
 需要：JDK 8+（字节码 1.8）、Maven、本机 MySQL 已启动、PATH 上有 yt-dlp / ffmpeg（或设 `*_PATH`）。
 
@@ -48,6 +48,16 @@ copy .env.example .env
 notepad .env
 mvn -DskipTests spring-boot:run
 ```
+
+### 3) 启动前端
+
+```bat
+cd E:\idea\free-video-downloader-java\frontend
+npm install
+npm run dev
+```
+
+浏览器打开 http://localhost:5173（Vite 将 `/api` 代理到本机 8000）。
 
 或：
 

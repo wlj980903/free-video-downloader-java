@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 public class SaveAnyApplication {
 
     public static void main(String[] args) {
+        ConsoleEncoding.applyIfNeeded();
         DotEnvLoader.loadOptional(".env");
         SpringApplication.run(SaveAnyApplication.class, args);
     }

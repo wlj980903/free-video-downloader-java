@@ -1,0 +1,17 @@
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+frontend/*.log
+
+# Backend (also covered by backend-java/.gitignore)
+backend-java/target/
+backend-java/.env
+backend-java/data/
+backend-java/downloads/
+backend-java/logs/
+*.db
+.DS_Store
+.idea/
+*.iml

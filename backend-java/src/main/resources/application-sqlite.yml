@@ -1,0 +1,26 @@
+# Optional local fallback — not the default. Activate with:
+#   SPRING_PROFILES_ACTIVE=sqlite
+spring:
+  datasource:
+    url: jdbc:sqlite:${SAVEANY_DB_PATH:./data/app.db}
+    driver-class-name: org.sqlite.JDBC
+    username: ""
+    password: ""
+    hikari:
+      maximum-pool-size: 1
+      connection-timeout: 10000
+      pool-name: saveany-sqlite
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: true
+  flyway:
+    enabled: false
+
+saveany:
+  require-strong-jwt: false
+
+logging:
+  level:
+    com.saveany: DEBUG

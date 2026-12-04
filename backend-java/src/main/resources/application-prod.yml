@@ -1,7 +1,7 @@
-# Production profile: MySQL + Flyway + HikariCP
+# Production / CentOS / Docker: MySQL + Flyway + HikariCP
 spring:
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:saveany}?useUnicode=true&characterEncoding=utf8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=UTC&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:saveany}?useUnicode=true&characterEncoding=utf8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Shanghai&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${MYSQL_USER:saveany}
     password: ${MYSQL_PASSWORD:}
@@ -30,3 +30,4 @@ logging:
   level:
     root: INFO
     com.saveany: INFO
+    org.flywaydb: INFO

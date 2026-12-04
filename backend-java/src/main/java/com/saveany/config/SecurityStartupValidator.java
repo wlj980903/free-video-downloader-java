@@ -18,7 +18,8 @@ public class SecurityStartupValidator implements ApplicationRunner {
     private static final String[] WEAK = {
             "saveany-dev-secret-change-in-production",
             "your-jwt-secret-change-in-production",
-            "change-me-in-production"
+            "change-me-in-production",
+            "YOUR_JWT_SECRET_CHANGE_ME"
     };
 
     private final SaveAnyProperties properties;
@@ -47,15 +48,26 @@ public class SecurityStartupValidator implements ApplicationRunner {
             log.warn("正在使用 docker-compose 自带 JWT 占位密钥，上线前请轮换 JWT_SECRET");
         }
 
-        if (prod) {
-            String dbUrl = environment.getProperty("spring.datasource.url", "");
-            if (!dbUrl.contains("mysql")) {
-                log.warn("prod 配置但数据源不像 MySQL: {}", dbUrl);
-            }
-            log.info("Profile=prod, JWT secret length={}, AI key configured={}",
-                    secret.length(),
-                    !properties.getAiApiKey().isEmpty());
+        String dbUrl = environment.getProperty("spring.datasource.url", "");
+        boolean mysql = dbUrl.contains("mysql");
+        if (!mysql && !isSqlite()) {
+            log.warn("当前数据源不是 MySQL（url={}）。本地默认应为 MySQL；SQLite 请显式使用 profile=sqlite", dbUrl);
         }
+        log.info("Active profiles={}, datasource={}, JWT secret length={}, AI key configured={}",
+                String.join(",", environment.getActiveProfiles()),
+                mysql ? "mysql" : (isSqlite() ? "sqlite" : "other"),
+                secret.length(),
+                !properties.getAiApiKey().isEmpty());
+    }
+
+    private boolean isSqlite() {
+        for (String p : environment.getActiveProfiles()) {
+            if ("sqlite".equalsIgnoreCase(p)) {
+                return true;
+            }
+        }
+        String dbUrl = environment.getProperty("spring.datasource.url", "");
+        return dbUrl.contains("sqlite");
     }
 
     private boolean isProd() {

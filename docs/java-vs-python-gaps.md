@@ -2,7 +2,7 @@
 
 Compared: `E:\idea\free-video-downloader\backend` (Python/FastAPI) vs `E:\idea\free-video-downloader-java\backend-java` (Spring Boot 2.7 / Java 8).
 
-Python tree is **untouched**. Status as of **2026-12-04** (Asia/Shanghai) — after priority 1–5 hardening.
+Python tree is **untouched**. Status as of **2026-12-04** (Asia/Shanghai) — after priority 1–5 hardening + **MySQL-first local / CentOS deploy**.
 
 Legend: **Done** · **Partial** · **Open / blocker**
 
@@ -52,8 +52,8 @@ Legend: **Done** · **Partial** · **Open / blocker**
 ### Error envelopes / env
 **Done** for video/auth-style `{detail:{success,error}}`; secrets via env / `.env`.
 
-### Enterprise MySQL
-**Done** — `prod` profile, Flyway `V1__init.sql`, Docker Compose, Actuator, logback.
+### Enterprise / local MySQL
+**Done** — default `dev` = local MySQL + Flyway; `prod` = server MySQL + Flyway; optional `sqlite` profile; CentOS systemd deploy guide (`docs/centos-deploy.md`); Docker optional.
 
 ---
 
@@ -66,15 +66,16 @@ Legend: **Done** · **Partial** · **Open / blocker**
 
 ---
 
-## Configure & run MySQL
+## Configure & run MySQL (default local path)
 
 ```bat
 cd E:\idea\free-video-downloader-java\backend-java
+REM 1) mysql -uroot -p < deploy\mysql\init-local-mysql.sql  (replace YOUR_PASSWORD)
 copy .env.example .env
-REM set JWT_SECRET, AI_API_KEY or DEEPSEEK_API_KEY, MYSQL_PASSWORD
-docker compose up --build
+REM 2) set MYSQL_PASSWORD, JWT_SECRET, DEEPSEEK_API_KEY / AI_API_KEY
+mvn -DskipTests spring-boot:run
 ```
 
-Or host JVM + compose MySQL: `docker compose up -d mysql` then `SPRING_PROFILES_ACTIVE=prod` + `MYSQL_*` + `mvn spring-boot:run`.
+CentOS: see `docs/centos-deploy.md`. Docker Compose remains optional.
 
-Must configure: `JWT_SECRET`, `MYSQL_*` (prod), `AI_API_KEY`/`DEEPSEEK_API_KEY`, yt-dlp/ffmpeg, optional cookies & meeting ASR backends.
+Must configure: `MYSQL_*`, `JWT_SECRET`, `AI_API_KEY`/`DEEPSEEK_API_KEY`, yt-dlp/ffmpeg, optional cookies & meeting ASR.

@@ -11,6 +11,7 @@ spring:
   application:
     name: saveany-backend-java
   profiles:
+    # default = local MySQL (see application-dev.yml). Use sqlite / prod via env.
     active: ${SPRING_PROFILES_ACTIVE:dev}
   servlet:
     multipart:

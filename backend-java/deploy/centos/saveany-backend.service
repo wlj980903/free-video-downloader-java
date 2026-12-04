@@ -1,0 +1,34 @@
+[Unit]
+Description=SaveAny Java Backend (Spring Boot)
+Documentation=file:///opt/saveany/backend-java/README.md
+After=network-online.target mysqld.service mysql.service mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=saveany
+Group=saveany
+WorkingDirectory=/opt/saveany/backend-java
+
+# EnvironmentFile does not expand shell vars; put literal values in the env file.
+EnvironmentFile=-/etc/saveany/backend.env
+
+ExecStart=/usr/bin/java -Xms256m -Xmx512m -jar /opt/saveany/backend-java/backend-java-1.0.0.jar
+SuccessExitStatus=143
+
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening (adjust if you need broader FS access)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/saveany/data /opt/saveany/logs /opt/saveany/backend-java
+
+StandardOutput=append:/opt/saveany/logs/backend.out.log
+StandardError=append:/opt/saveany/logs/backend.err.log
+
+[Install]
+WantedBy=multi-user.target

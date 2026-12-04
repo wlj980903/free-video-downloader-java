@@ -1,22 +1,32 @@
-# Local / developer profile: SQLite (no external DB required)
+# Local development: MySQL on 127.0.0.1 (primary). Fill MYSQL_* in .env.
+# Optional SQLite: SPRING_PROFILES_ACTIVE=sqlite
 spring:
   datasource:
-    url: jdbc:sqlite:${SAVEANY_DB_PATH:./data/app.db}
-    driver-class-name: org.sqlite.JDBC
-    username: ""
-    password: ""
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:saveany}?useUnicode=true&characterEncoding=utf8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Shanghai&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USER:saveany}
+    password: ${MYSQL_PASSWORD:}
     hikari:
-      maximum-pool-size: 1
-      connection-timeout: 10000
-      pool-name: saveany-sqlite
+      maximum-pool-size: ${HIKARI_MAX_POOL:10}
+      minimum-idle: ${HIKARI_MIN_IDLE:2}
+      connection-timeout: 15000
+      validation-timeout: 5000
+      pool-name: saveany-mysql-dev
+      connection-test-query: SELECT 1
   sql:
     init:
-      mode: always
-      schema-locations: classpath:schema.sql
-      continue-on-error: true
+      mode: never
   flyway:
-    enabled: false
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+saveany:
+  # Local: warn only; set a real JWT_SECRET before sharing the box
+  require-strong-jwt: false
 
 logging:
   level:
     com.saveany: DEBUG
+    org.flywaydb: INFO

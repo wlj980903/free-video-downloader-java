@@ -71,7 +71,11 @@ public class DouyinParserService {
 
     public static boolean isDouyinUrl(String url) {
         try {
-            String host = URI.create(url).getHost();
+            String candidate = extractFirstUrl(url);
+            if (candidate == null) {
+                candidate = url;
+            }
+            String host = URI.create(candidate).getHost();
             if (host == null) {
                 return false;
             }
@@ -83,7 +87,7 @@ public class DouyinParserService {
     }
 
     public Map<String, Object> parse(String url) throws Exception {
-        String shareUrl = extractUrl(url);
+        String shareUrl = requireUrl(url);
         String resolved = resolveRedirect(shareUrl);
         String videoId = extractVideoId(resolved);
         JsonNode item = fetchItemInfo(videoId, resolved);
@@ -91,7 +95,7 @@ public class DouyinParserService {
     }
 
     public Map<String, Object> download(String url) throws Exception {
-        String shareUrl = extractUrl(url);
+        String shareUrl = requireUrl(url);
         String resolved = resolveRedirect(shareUrl);
         String videoId = extractVideoId(resolved);
         JsonNode item = fetchItemInfo(videoId, resolved);
@@ -123,12 +127,24 @@ public class DouyinParserService {
         return map;
     }
 
-    private String extractUrl(String text) {
+    /** Extract first http(s) URL from bare link or share clipboard text. */
+    public static String extractFirstUrl(String text) {
+        if (text == null) {
+            return null;
+        }
         Matcher m = URL_PATTERN.matcher(text);
         if (!m.find()) {
-            throw new IllegalArgumentException("未找到有效的抖音链接");
+            return null;
         }
         return m.group().replaceAll("[)\",;!?]+$", "");
+    }
+
+    private String requireUrl(String text) {
+        String found = extractFirstUrl(text);
+        if (found == null) {
+            throw new IllegalArgumentException("未找到有效的抖音链接");
+        }
+        return found;
     }
 
     private String resolveRedirect(String shareUrl) throws Exception {

@@ -38,7 +38,8 @@
             <input
               id="video-url-input"
               v-model="url"
-              type="url"
+              type="text"
+              inputmode="url"
               :placeholder="placeholder"
               class="w-full h-13 sm:h-14 pl-12 pr-4 rounded-full sm:rounded-r-none border border-border bg-white text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all shadow-sm"
               :disabled="loading"
@@ -136,7 +137,7 @@ function onMeetingFile(event) {
 }
 
 const url = ref('')
-const placeholder = 'https://www.youtube.com/watch?v=... 粘贴视频链接'
+const placeholder = '粘贴视频链接或分享文案'
 
 const examples = [
   { label: 'YouTube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
@@ -144,8 +145,15 @@ const examples = [
   { label: 'Twitter/X', url: 'https://x.com/elonmusk/status/1234567890' },
 ]
 
+/** Extract first http(s) URL from bare link or share clipboard text (e.g. Douyin). */
+function extractUrl(raw) {
+  const match = String(raw || '').match(/https?:\/\/[^\s]+/i)
+  if (!match) return ''
+  return match[0].replace(/[)"',;!?]+$/g, '')
+}
+
 function normalizeUrl(raw) {
-  let u = raw
+  let u = extractUrl(raw) || String(raw || '').trim()
   if (u.includes('bilibili.com') && !u.includes('www.bilibili.com')) {
     u = u.replace('bilibili.com', 'www.bilibili.com')
   }
@@ -153,9 +161,13 @@ function normalizeUrl(raw) {
 }
 
 function onSubmit() {
-  const trimmed = url.value.trim()
-  if (trimmed) {
-    emit('parse', normalizeUrl(trimmed))
+  const extracted = extractUrl(url.value)
+  if (!extracted) {
+    // Avoid native type=url "请输入网址"; show a clear message for share text without a link.
+    alert('请输入或粘贴包含 http(s) 链接的内容')
+    return
   }
+  url.value = extracted
+  emit('parse', normalizeUrl(extracted))
 }
 </script>
